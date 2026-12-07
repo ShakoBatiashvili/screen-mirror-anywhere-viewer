@@ -102,6 +102,7 @@ function closePeer() {
     }
     peer = null;
     video.srcObject = null;
+    video.style.visibility = "hidden";
     element("play").hidden = true;
     source = "";
     previousReport = null;
@@ -148,7 +149,9 @@ function stateOf(pc) {
 
 function updatePlaybackStatus(pc) {
     if (peer !== pc) return;
-    switch (stateOf(pc)) {
+    const state = stateOf(pc);
+    video.style.visibility = ["connected", "completed"].includes(state) ? "visible" : "hidden";
+    switch (state) {
     case "failed": say("Direct connection failed. Check the shared Wi-Fi or hotspot, then select Reconnect."); break;
     case "disconnected": say("Direct connection interrupted. Select Reconnect if it does not recover."); break;
     case "connected":
@@ -286,11 +289,7 @@ async function monitor(run) {
                         await waitForICE(pc);
                         if (run !== generation || peer !== pc) return;
                         answer = pc.localDescription?.sdp;
-                        if (!answer?.includes(" typ host")) {
-                            closePeer();
-                            say("No local route found by this browser. Check its shared Wi-Fi or hotspot, then select Reconnect.");
-                            return;
-                        }
+                        if (!answer) throw new Error("The browser could not create an answer.");
                     } catch (error) {
                         if (run !== generation) return;
                         closePeer();
