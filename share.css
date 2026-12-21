@@ -1,0 +1,19 @@
+#setup, #session { max-width: 31rem; margin-inline: auto; }
+#setup { padding-top: clamp(20px, 8vh, 72px); }
+#setup ~ #status, #session:not([hidden]) ~ #status { max-width: 31rem; margin-inline: auto; }
+#key { width: min(100%, 22rem); letter-spacing: normal; font-variant-numeric: normal; }
+.remember { display: flex; gap: 10px; align-items: center; margin-top: 16px; font-weight: 400; }
+.remember input { width: 22px; min-height: 22px; accent-color: var(--accent); }
+#forget { margin-top: 12px; }
+.hint { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+#support { margin: 12px 0 0; color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #10251f; }
+.code-label { margin: 0; color: var(--muted); }
+.code { margin: 0; font-size: clamp(2.6rem, 14vw, 4rem); font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+#expiry { margin: 4px 0 16px; color: var(--muted); }
+#request { margin-bottom: 16px; padding: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); }
+#request p { margin: 0 0 12px; }
+#pattern { display: block; width: 100%; height: auto; border-radius: 8px; background: #030608; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--muted); }
+#log { margin: 12px 0 0; padding-left: 1.4rem; max-height: 14rem; overflow: auto; color: var(--muted); font-size: .88rem; }

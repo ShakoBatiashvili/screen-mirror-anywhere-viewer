@@ -158,7 +158,7 @@ function updatePlaybackStatus(pc) {
     case "completed":
         if (!video.videoWidth) say("Direct connection established. Waiting for decoded video…");
         else if (source === "pattern") say("Playing the connection test.");
-        else if (source === "screen") say("Mirroring iPhone screen.");
+        else if (source === "screen") say("Mirroring the shared screen.");
         else say("Video playing over a direct connection.");
         break;
     default: say("Checking direct Wi-Fi connectivity…");
@@ -189,7 +189,7 @@ function attach(pc) {
         channel.onopen = sendQuality;
         channel.onmessage = message => {
             if (message.data === "ended") {
-                disconnect("The iPhone ended the session.");
+                disconnect("The sharing device ended the session.");
             } else if (message.data === "screen" || message.data === "pattern") {
                 source = message.data;
                 updatePlaybackStatus(pc);
@@ -257,20 +257,20 @@ async function monitor(run) {
     let sent = false;
     let approved = false;
     while (run === generation && room) {
-        if (Date.now() >= room.expires) return disconnect("Session expired. Create a new code on the iPhone.");
+        if (Date.now() >= room.expires) return disconnect("Session expired. Create a new code on the sharing device.");
         try {
             const state = await roomAPI();
             if (run !== generation) return;
-            if (state.status === "expired") return disconnect("Pairing expired. Create a new code on the iPhone.");
-            if (state.status === "rejected") return disconnect("The iPhone declined this pairing.");
+            if (state.status === "expired") return disconnect("Pairing expired. Create a new code on the sharing device.");
+            if (state.status === "rejected") return disconnect("The sharing device declined this pairing.");
             if (state.status !== "approved") {
-                say("Approve the viewer on your iPhone.");
+                say("Approve the viewer on the sharing device.");
             } else {
                 if (!approved) {
                     approved = true;
                     activated = true;
                     showPlayer();
-                    say("Approved. Waiting for the iPhone’s WebRTC offer…");
+                    say("Approved. Waiting for the sharing device’s WebRTC offer…");
                 }
                 if (revision !== state.revision) {
                     closePeer();
