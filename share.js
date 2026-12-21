@@ -448,7 +448,7 @@ async function finish(message) {
     source = "pattern";
     element("create").querySelector("button[type=submit]").disabled = false;
     render();
-    say(message || "Enter your publisher key.");
+    say(message || (readStore(keyStore) ? "Select Create code to start a new session." : "Enter your publisher key."));
     if (closed) await api("/v1/rooms/" + closed.id, "DELETE", undefined, closed.token).catch(() => {});
 }
 
@@ -506,7 +506,14 @@ element("create").addEventListener("submit", async event => {
         if (run !== generation) return;
         releaseMicrophone();
         button.disabled = false;
-        say(error.status === 401 ? "The publisher key was rejected." : error.message || "Could not reach the pairing service.");
+        if (error.status === 401 && readStore(keyStore) === key) {
+            writeStore(keyStore, null);
+            element("key").value = "";
+            element("forget").hidden = true;
+            say("The saved key was rejected. Enter the publisher key again.");
+        } else {
+            say(error.status === 401 ? "The publisher key was rejected." : error.message || "Could not reach the pairing service.");
+        }
     }
 });
 
@@ -563,3 +570,6 @@ if (typeof savedKey === "string" && savedKey) {
     element("forget").hidden = false;
 }
 render();
+// A key saved on this device connects once per page load. Ending a session returns to the form instead.
+const startButton = element("create").querySelector("button[type=submit]");
+if (typeof savedKey === "string" && savedKey && !startButton.disabled) startButton.click();

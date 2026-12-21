@@ -12,12 +12,12 @@
     <h1 id="title">Share your screen</h1>
     <form id="create">
       <label for="key">Publisher key</label>
-      <p>The key for your pairing service. It lets this browser create pairing codes.</p>
+      <p>The key for your pairing service. It lets this browser create pairing codes. After you enter it once, it is saved on this device and the next visit connects automatically.</p>
       <div class="input-row">
         <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
         <button type="submit">Create code</button>
       </div>
-      <label class="remember"><input id="remember" type="checkbox"> Remember the key on this device</label>
+      <label class="remember"><input id="remember" type="checkbox" checked> Remember the key on this device</label>
       <label class="remember"><input id="reveal" type="checkbox"> Use my real network address (asks for microphone access)</label>
       <p class="hint">Only turn this on if the viewer cannot connect. Nothing is recorded or sent from the microphone.</p>
       <button type="button" id="forget" hidden>Forget saved key</button>
