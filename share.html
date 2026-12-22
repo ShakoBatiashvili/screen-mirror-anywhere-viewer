@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Share your screen · Screen Mirror Anywhere</title>
 <link rel="stylesheet" href="viewer.css">
-<link rel="stylesheet" href="share.css">
+<link rel="stylesheet" href="share.css?v=2026-12-22.1">
 <main>
   <section id="setup" aria-labelledby="title">
     <h1 id="title">Share your screen</h1>
@@ -14,12 +14,12 @@
       <label for="key">Publisher key</label>
       <p>The key for your pairing service. It lets this browser create pairing codes. After you enter it once, it is saved on this device and the next visit connects automatically.</p>
       <div class="input-row">
-        <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+        <input id="key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required>
         <button type="submit">Create code</button>
       </div>
       <label class="remember"><input id="remember" type="checkbox" checked> Remember the key on this device</label>
       <label class="remember"><input id="reveal" type="checkbox"> Use my real network address (asks for microphone access)</label>
-      <p class="hint">Only turn this on if the viewer cannot connect. Nothing is recorded or sent from the microphone.</p>
+      <p class="hint">Only turn this on if the viewer cannot connect. Nothing is recorded or sent from the microphone. Once turned on, it stays on for this device.</p>
       <button type="button" id="forget" hidden>Forget saved key</button>
     </form>
   </section>
@@ -40,6 +40,10 @@
       <button id="stop" hidden>Stop sharing</button>
       <button id="end">End session</button>
     </div>
+    <div id="route-help" hidden role="group" aria-label="Network address">
+      <p>Your browser is hiding this device's network address, so the viewer may not be able to find it. If the viewer says the direct connection failed, use the real address, then select Reconnect on the viewer.</p>
+      <button type="button" id="reveal-now">Use my real network address</button>
+    </div>
     <p id="support" hidden>This browser cannot share its screen. iPhone needs iOS 27 or later. Desktop Chrome, Edge and Safari also work.</p>
     <details id="diagnostics">
       <summary>Diagnostics</summary>
@@ -51,6 +55,8 @@
         <div><dt>Connection</dt><dd id="route">—</dd></div>
         <div><dt>Local address</dt><dd id="address">—</dd></div>
         <div><dt>Viewer quality</dt><dd id="quality">balanced</dd></div>
+        <div><dt>Page version</dt><dd id="version">—</dd></div>
+        <div class="wide"><dt>Browser</dt><dd id="browser">—</dd></div>
       </dl>
       <ol id="log" aria-label="Recent events"></ol>
     </details>
@@ -58,6 +64,6 @@
   <p id="status" role="status" aria-live="polite">Enter your publisher key.</p>
 </main>
 <script src="config.js" defer></script>
-<script src="share-core.js" defer></script>
-<script src="share.js" defer></script>
+<script src="share-core.js?v=2026-12-22.1" defer></script>
+<script src="share.js?v=2026-12-22.1" defer></script>
 </html>

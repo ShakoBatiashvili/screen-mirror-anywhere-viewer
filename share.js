@@ -1,8 +1,21 @@
 "use strict";
 
+// The files of this page are cached separately. If the browser mixes old and new ones, stop cleanly.
+const pageVersion = "2026-12-22.1";
+{
+    const required = ["route-help", "reveal-now", "version", "browser"];
+    if (window.ShareCore?.version !== pageVersion || !required.every(id => document.getElementById(id))) {
+        const status = document.getElementById("status");
+        if (status) status.textContent = "Part of this page is out of date in this browser. Reload it, or close the tab and open it again.";
+        document.querySelector("#create button[type=submit]")?.setAttribute("disabled", "");
+        throw new Error("The files of the sharer page are from different versions.");
+    }
+}
+
 const element = id => document.getElementById(id);
 const core = window.ShareCore;
 const keyStore = "screen-mirror-share-key";
+const revealStore = "screen-mirror-share-reveal";
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const initialStats = ["resolution", "bitrate", "frames", "codec", "route", "address"];
 
@@ -33,6 +46,11 @@ let microphone = null;
 let answeredAt = 0;
 let routeHinted = false;
 let applying = Promise.resolve();
+let addressHidden = false;
+let waitingMessage = "Enter this code on the viewer.";
+let capturing = false;
+let captureRun = 0;
+let captureTimer = null;
 
 function readStore(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
@@ -93,10 +111,15 @@ function render() {
     element("approve").disabled = element("decline").disabled = deciding;
     const ready = Boolean(peer && answered);
     element("share").hidden = Boolean(screen);
-    element("share").disabled = !ready || !canShare();
+    element("share").disabled = !ready || !canShare() || capturing;
     element("stop").hidden = !screen;
     element("code").textContent = room.code;
     element("support").hidden = canShare();
+    element("route-help").hidden = !(addressHidden && !microphone && canReveal());
+}
+
+function canReveal() {
+    return Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
 }
 
 function canShare() {
@@ -223,6 +246,12 @@ function stateOf(pc) {
     return pc.connectionState === "failed" ? "failed" : pc.iceConnectionState;
 }
 
+function routeAdvice(prefix) {
+    return prefix + (addressHidden && !microphone ?
+        " Your network address is hidden: use the real address button below, then select Reconnect on the viewer." :
+        " Check that both devices are on the same Wi-Fi, then select Reconnect on the viewer.");
+}
+
 function updateConnection(pc) {
     if (peer !== pc) return;
     const state = stateOf(pc);
@@ -232,7 +261,7 @@ function updateConnection(pc) {
     case "completed":
         say(source === "screen" ? "Sharing your screen." : "Viewer connected directly. Select Share screen.");
         break;
-    case "failed": say("Direct route failed. Check the shared Wi-Fi, then select Reconnect on the viewer."); break;
+    case "failed": say(routeAdvice("Direct route failed.")); break;
     case "disconnected": say("Direct connection interrupted."); break;
     }
     render();
@@ -263,7 +292,10 @@ async function makeOffer(pc) {
     if (problem) throw new Error("The browser produced an offer the pairing service would reject (" + problem + ").");
     const visibility = core.addressVisibility(sdp);
     element("address").textContent = visibility === "visible" ? "Real address" : "Hidden (.local name)";
+    addressHidden = visibility === "hidden";
     note("Local address " + (visibility === "visible" ? "visible" : "hidden by the browser"));
+    if (addressHidden && microphone) note("Address is still hidden although microphone access was granted");
+    render();
     return sdp;
 }
 
@@ -308,7 +340,7 @@ async function monitor(run) {
             if (requestId && !deciding) say("A viewer is waiting for approval.");
             else if (state.status === "expired") say("Pairing expired. End the session and create a new code.");
             else if (state.status === "rejected") say("Viewer declined. Enter the code again to retry.");
-            else if (state.status === "waiting" && !peer) say("Enter this code on the viewer.");
+            else if (state.status === "waiting" && !peer) say(waitingMessage);
             render();
             if (approved) await negotiate(run, state);
         } catch (error) {
@@ -343,7 +375,7 @@ function stopCapture() {
     if (!screen) return;
     const finished = screen;
     screen = null;
-    finished.track.onended = null;
+    finished.track.onended = finished.track.onmute = finished.track.onunmute = null;
     finished.stream.getTracks().forEach(track => track.stop());
 }
 
@@ -358,33 +390,59 @@ async function stopScreen(message) {
     render();
 }
 
-function captureFailure(error) {
-    switch (error.name) {
-    case "NotAllowedError": return "Screen sharing was cancelled or blocked.";
-    case "NotFoundError": return "There was no screen to share.";
-    case "NotReadableError":
-    case "AbortError": return "The screen could not be captured. Try again.";
-    default: return "This browser cannot share its screen (" + error.name + "). iPhone needs iOS 27 or later.";
-    }
+function endCaptureWait() {
+    clearTimeout(captureTimer);
+    captureTimer = null;
+    capturing = false;
+}
+
+// Some browsers list getDisplayMedia but never show a picker, so the call neither resolves nor rejects.
+function watchPicker(run) {
+    captureTimer = setTimeout(() => {
+        if (run !== captureRun || !capturing) return;
+        capturing = false;
+        note("Screen picker: no answer after " + core.captureWaitMs / 1000 + " s");
+        say("No screen picker appeared. This browser may not support sharing its screen. Open Diagnostics to see what it reports, or try again.");
+        render();
+    }, core.captureWaitMs);
 }
 
 async function shareScreen() {
-    if (!peer || !answered || screen) return;
+    if (!peer || !answered || screen || capturing) return;
+    const run = ++captureRun;
+    capturing = true;
+    watchPicker(run);
+    say("Waiting for the screen picker…");
+    render();
     let stream;
     try {
         stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
     } catch (error) {
+        if (run !== captureRun) return;
+        endCaptureWait();
         note("Screen capture: " + error.name + (error.message ? " (" + error.message + ")" : ""));
-        say(captureFailure(error));
+        say(core.captureFailure(error.name, error.message));
+        render();
         return;
     }
+    // A later attempt, or the end of the session, replaced this one while the picker was open.
+    if (run !== captureRun || screen || !peer || !sender) {
+        stream.getTracks().forEach(item => item.stop());
+        return;
+    }
+    endCaptureWait();
     const track = stream.getVideoTracks()[0];
     if (!track) {
         stream.getTracks().forEach(item => item.stop());
         say("The browser did not provide a video track.");
+        render();
         return;
     }
     if ("contentHint" in track) track.contentHint = "detail";
+    const settings = track.getSettings?.() || {};
+    note("Screen capture: " + (settings.width || "?") + "x" + (settings.height || "?") + ", " + track.readyState + (track.muted ? ", muted" : ""));
+    track.onmute = () => note("Screen track muted");
+    track.onunmute = () => note("Screen track unmuted");
     screen = { stream, track };
     track.onended = () => { void stopScreen("Screen sharing ended."); };
     try {
@@ -392,6 +450,7 @@ async function shareScreen() {
     } catch (error) {
         stopCapture();
         say("Could not send the screen: " + error.message);
+        render();
         return;
     }
     setSource("screen");
@@ -431,6 +490,8 @@ async function collectStats(pc) {
 
 async function finish(message) {
     generation++;
+    captureRun++;
+    endCaptureWait();
     const closed = room;
     if (channel?.readyState === "open") {
         send("ended");
@@ -440,6 +501,7 @@ async function finish(message) {
     stopCapture();
     stopPattern();
     releaseMicrophone();
+    addressHidden = false;
     room = null;
     revision = null;
     approved = false;
@@ -477,13 +539,9 @@ element("create").addEventListener("submit", async event => {
     const run = ++generation;
     const button = element("create").querySelector("button[type=submit]");
     button.disabled = true;
-    if (element("reveal").checked && !(await revealAddress())) {
-        if (run === generation) {
-            button.disabled = false;
-            say("Microphone access was needed to reveal your network address and was not granted. Untick the option to continue without it.");
-        }
-        return;
-    }
+    const revealWanted = element("reveal").checked;
+    const revealed = revealWanted ? await revealAddress() : false;
+    if (run !== generation) { releaseMicrophone(); return; }
     say("Creating a pairing code…");
     try {
         const opened = await api("/v1/sessions", "POST", undefined, key);
@@ -493,13 +551,18 @@ element("create").addEventListener("submit", async event => {
             return;
         }
         writeStore(keyStore, element("remember").checked ? key : null);
+        writeStore(revealStore, microphone ? true : null);
+        element("reveal").checked = Boolean(microphone);
         element("forget").hidden = !element("remember").checked;
         startPattern();
         room = opened;
         approved = false;
         updateExpiry();
         render();
-        say("Enter this code on the viewer.");
+        waitingMessage = revealWanted && !revealed ?
+            "Enter this code on the viewer. Microphone access was not granted, so your network address stays hidden." :
+            "Enter this code on the viewer.";
+        say(waitingMessage);
         note("Session created");
         void monitor(run);
     } catch (error) {
@@ -515,6 +578,24 @@ element("create").addEventListener("submit", async event => {
             say(error.status === 401 ? "The publisher key was rejected." : error.message || "Could not reach the pairing service.");
         }
     }
+});
+
+element("reveal-now").addEventListener("click", async () => {
+    if (!room || microphone) return;
+    const button = element("reveal-now");
+    button.disabled = true;
+    say("Asking for microphone access to reveal your network address…");
+    const granted = await revealAddress();
+    button.disabled = false;
+    if (!room) { releaseMicrophone(); return; }
+    if (granted) {
+        element("reveal").checked = true;
+        writeStore(revealStore, true);
+        say("Real network address enabled. On the viewer, select Reconnect.");
+    } else {
+        say("Microphone access was not granted, so the address stays hidden.");
+    }
+    render();
 });
 
 element("forget").addEventListener("click", () => {
@@ -552,7 +633,8 @@ setInterval(() => {
     if (!routeHinted && answeredAt && Date.now() - answeredAt > 20000 && !["connected", "completed"].includes(stateOf(peer))) {
         routeHinted = true;
         note("No direct route after 20 s");
-        say("No direct route yet. Check that both devices are on the same Wi-Fi. If they are, end the session and try again with the real network address option.");
+        say(routeAdvice("No direct route yet."));
+        render();
     }
 }, 1000);
 
@@ -569,6 +651,14 @@ if (typeof savedKey === "string" && savedKey) {
     element("remember").checked = true;
     element("forget").hidden = false;
 }
+element("version").textContent = core.version;
+element("browser").textContent = core.environmentSummary({
+    userAgent: navigator.userAgent,
+    secureContext: window.isSecureContext,
+    getDisplayMedia: typeof navigator.mediaDevices?.getDisplayMedia,
+    peerConnection: typeof window.RTCPeerConnection
+});
+if (readStore(revealStore) === true) element("reveal").checked = true;
 render();
 // A key saved on this device connects once per page load. Ending a session returns to the form instead.
 const startButton = element("create").querySelector("button[type=submit]");

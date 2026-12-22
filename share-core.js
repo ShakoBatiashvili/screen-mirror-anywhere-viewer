@@ -66,6 +66,38 @@
         return addresses.some(address => !address.toLowerCase().endsWith(".local")) ? "visible" : "hidden";
     }
 
+    // Shown in Diagnostics so a device report says which build of the page it ran.
+    const version = "2026-12-22.1";
+
+    // How long to wait for the screen picker before telling the person nothing has appeared.
+    const captureWaitMs = 12_000;
+
+    // Status text for a failed getDisplayMedia call. Unknown cases keep the error name and message so a
+    // report from a device says what the browser actually answered.
+    function captureFailure(name, message) {
+        switch (name) {
+        case "NotAllowedError": return "Screen sharing was cancelled or blocked (NotAllowedError).";
+        case "NotFoundError": return "There was no screen to share (NotFoundError).";
+        case "NotReadableError":
+        case "AbortError": return "The screen could not be captured (" + name + "). Try again.";
+        default: {
+            const detail = [name, String(message || "").slice(0, 120)].filter(Boolean).join(": ");
+            return "Screen capture failed (" + (detail || "unknown error") + "). iPhone needs iOS 27 or later.";
+        }
+        }
+    }
+
+    // One line for Diagnostics describing the browser and what it offers the page.
+    function environmentSummary(env) {
+        const yes = value => value ? "yes" : "no";
+        return [
+            String(env.userAgent || "unknown browser").slice(0, 300),
+            "secure page: " + yes(env.secureContext),
+            "screen capture: " + (env.getDisplayMedia === "function" ? "available" : "missing"),
+            "WebRTC: " + yes(env.peerConnection === "function")
+        ].join(" · ");
+    }
+
     function formatElapsed(seconds) {
         const tenths = Math.max(0, Math.floor(seconds * 10));
         const minutes = Math.floor(tenths / 600);
@@ -73,5 +105,8 @@
         return String(minutes).padStart(2, "0") + ":" + String(rest).padStart(2, "0") + "." + (tenths % 10);
     }
 
-    return { qualities, parseQuality, encodingFor, codecRank, sortCodecs, offerProblem, addressVisibility, formatElapsed };
+    return {
+        qualities, parseQuality, encodingFor, codecRank, sortCodecs, offerProblem, addressVisibility,
+        version, captureWaitMs, captureFailure, environmentSummary, formatElapsed
+    };
 });
